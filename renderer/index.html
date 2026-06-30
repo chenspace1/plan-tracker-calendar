@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>计划追踪月历</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========== 顶栏 ========== -->
+  <header id="top-bar">
+    <button id="btn-prev-month" class="btn-nav" title="上个月">◀</button>
+    <h1 id="month-title">2026年 6月</h1>
+    <button id="btn-next-month" class="btn-nav" title="下个月">▶</button>
+    <button id="btn-today" class="btn-today hidden">今天</button>
+    <button id="btn-more" class="btn-more" title="更多">⋯</button>
+  </header>
+
+  <!-- ========== 更多菜单 ========== -->
+  <div id="more-menu" class="more-menu hidden">
+    <button id="btn-weekly-report" class="menu-item">📊 周报</button>
+    <button id="btn-monthly-report" class="menu-item">📈 月报</button>
+    <div class="menu-divider"></div>
+    <div class="menu-info">
+      <span>🔥 连续 <strong id="streak-count">0</strong> 天</span>
+    </div>
+    <div class="menu-info">
+      <span>⭐ 本月额外 <strong id="unplanned-count">0</strong> 件</span>
+    </div>
+  </div>
+
+  <!-- ========== 星期头 ========== -->
+  <section id="weekday-header">
+    <div class="weekday">日</div>
+    <div class="weekday">一</div>
+    <div class="weekday">二</div>
+    <div class="weekday">三</div>
+    <div class="weekday">四</div>
+    <div class="weekday">五</div>
+    <div class="weekday">六</div>
+  </section>
+
+  <!-- ========== 月历网格 ========== -->
+  <main id="calendar-grid">
+    <!-- 由 JS 动态生成 -->
+  </main>
+
+  <!-- ========== 侧边栏遮罩 ========== -->
+  <div id="sidebar-overlay" class="hidden"></div>
+
+  <!-- ========== 侧边栏 ========== -->
+  <aside id="sidebar" class="hidden">
+    <div class="sidebar-header">
+      <h2 id="sidebar-date">6月27日 星期六</h2>
+      <button id="btn-close-sidebar" class="btn-close">✕</button>
+    </div>
+
+    <!-- 计划任务区 -->
+    <div class="sidebar-section">
+      <h3 class="section-title planned-title">📋 计划任务</h3>
+      <div class="task-input-row">
+        <input type="text" id="input-planned" class="task-input" placeholder="添加计划任务..."
+               maxlength="100">
+        <button id="btn-add-planned" class="btn-add">＋</button>
+      </div>
+      <ul id="list-planned" class="task-list"></ul>
+    </div>
+
+    <!-- 计划外完成区 -->
+    <div class="sidebar-section">
+      <h3 class="section-title unplanned-title">⭐ 计划外完成</h3>
+      <div class="task-input-row">
+        <input type="text" id="input-unplanned" class="task-input" placeholder="记录完成的事..."
+               maxlength="100">
+        <button id="btn-add-unplanned" class="btn-add">＋</button>
+      </div>
+      <ul id="list-unplanned" class="task-list"></ul>
+    </div>
+  </aside>
+
+  <!-- ========== 报表弹窗遮罩 ========== -->
+  <div id="report-overlay" class="hidden"></div>
+
+  <!-- ========== 报表弹窗 ========== -->
+  <div id="report-modal" class="hidden">
+    <div class="report-header">
+      <h2 id="report-title">周报</h2>
+      <button id="btn-close-report" class="btn-close">✕</button>
+    </div>
+    <div class="report-body">
+      <div class="report-charts">
+        <div class="chart-container">
+          <h4>完成率</h4>
+          <canvas id="chart-pie"></canvas>
+        </div>
+        <div class="chart-container">
+          <h4>每日完成数</h4>
+          <canvas id="chart-bar"></canvas>
+        </div>
+      </div>
+      <div id="report-summary" class="report-summary"></div>
+    </div>
+  </div>
+
+  <!-- ========== 脚本加载 ========== -->
+  <!-- 1. 数据层（localStorage 替代 Electron IPC） -->
+  <script src="store.js"></script>
+
+  <!-- 2. 将 Store 桥接到 window.api，保持所有现有代码不变 -->
+  <script>
+    // 桥接层：所有 JS 文件仍通过 window.api 调用，无需修改
+    window.api = {
+      getTasks:      (date)             => Store.getTasks(date),
+      getWeekTasks:  (startDate)        => Store.getWeekTasks(startDate),
+      getMonthTasks: (year, month)      => Store.getMonthTasks(year, month),
+      addTask:       (date, content, type) => Store.addTask(date, content, type),
+      toggleTask:    (taskId)           => Store.toggleTask(taskId),
+      deleteTask:    (taskId)           => Store.deleteTask(taskId),
+      getAllData:    ()                 => Store.getAllData(),
+      getBadges:     ()                 => Store.getBadges(),
+      unlockBadge:   (badgeId)          => Store.unlockBadge(badgeId),
+      // 定时触发改用浏览器 setInterval 自行检查（report.js 中实现）
+      onReportTrigger: (callback) => {
+        // 每30秒检查是否需要弹出报表
+        setInterval(() => {
+          const now = new Date();
+          const hour = now.getHours();
+          const minute = now.getMinutes();
+          const dayOfWeek = now.getDay(); // 0=Sun
+          const dayOfMonth = now.getDate();
+          const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+          // 周日下午4点
+          if (dayOfWeek === 0 && hour === 16 && minute >= 0 && minute <= 1) {
+            callback({ type: 'weekly' });
+          }
+          // 月末最后一天下午4点
+          if (dayOfMonth === lastDayOfMonth && hour === 16 && minute >= 0 && minute <= 1) {
+            callback({ type: 'monthly' });
+          }
+        }, 30000);
+      }
+    };
+  </script>
+
+  <!-- 3. Chart.js（图表库，从 CDN 加载） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"
+          onerror="console.warn('Chart.js 加载失败（网络不可用），图表功能暂时不可用')"></script>
+
+  <!-- 4. 应用模块 -->
+  <script src="app.js"></script>
+  <script src="sidebar.js"></script>
+  <script src="badges.js"></script>
+  <script src="charts.js"></script>
+  <script src="report.js"></script>
+</body>
+</html>

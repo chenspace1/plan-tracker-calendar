@@ -1,0 +1,19 @@
+{
+  "name": "plan-tracker-calendar",
+  "version": "1.0.0",
+  "description": "计划追踪月历 - 一款极简的任务规划与追踪桌面应用",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "author": "计划追踪月历",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^27.3.11",
+    "electron-builder": "^24.0.0"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.0"
+  }
+}
